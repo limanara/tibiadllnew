@@ -33,6 +33,17 @@ jobs:
           ref: 756726066c2893d8a2eaea40014013b6d9f40a63
           path: upstream
 
+      - name: Aplicar correção de compatibilidade com MSVC moderno
+        shell: pwsh
+        run: |
+          $path = "upstream/src/dllmain.cpp"
+          $source = Get-Content $path -Raw
+          $source = $source.Replace(
+            "void  __stdcall (*LoadSprite) (int surface, int x, int y, int w, int h, void* data);",
+            "void (__stdcall *LoadSprite) (int surface, int x, int y, int w, int h, void* data);"
+          )
+          Set-Content -Path $path -Value $source -Encoding UTF8
+
       - name: Ativar compilador MSVC 32 bits
         uses: ilammy/msvc-dev-cmd@v1
         with:
