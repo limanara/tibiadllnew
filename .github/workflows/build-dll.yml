@@ -42,6 +42,17 @@ jobs:
             "void  __stdcall (*LoadSprite) (int surface, int x, int y, int w, int h, void* data);",
             "void (__stdcall *LoadSprite) (int surface, int x, int y, int w, int h, void* data);"
           )
+
+          # O pacote NTO usa SPR com contador uint32, mas DAT 8.60 padrão.
+          # Desativa somente o bloco que converte a leitura do DAT para extended.
+          $pattern = 'if\(extended\)\s*\{\s*HookCall\(\(client_BaseAddr\+0x100967\)'
+          $replacement = 'if(false) { HookCall((client_BaseAddr+0x100967)'
+          $source = [regex]::Replace($source, $pattern, $replacement)
+
+          if ($source -notmatch 'if\(false\) \{ HookCall\(\(client_BaseAddr\+0x100967\)') {
+            throw "Não foi possível aplicar o modo híbrido SPR extended + DAT padrão."
+          }
+
           Set-Content -Path $path -Value $source -Encoding UTF8
 
           @"
