@@ -44,6 +44,12 @@ jobs:
           )
           Set-Content -Path $path -Value $source -Encoding UTF8
 
+          @"
+          LIBRARY ddraw
+          EXPORTS
+              DirectDrawCreate=_DirectDrawCreate@12
+          "@ | Set-Content -Path "ddraw.def" -Encoding ASCII
+
       - name: Ativar compilador MSVC 32 bits
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -53,8 +59,11 @@ jobs:
         shell: cmd
         run: |
           if not exist build mkdir build
-          cl /nologo /LD /EHsc /O2 /MT /std:c++14 /DWIN32 /D_WINDOWS /D__INCLUDE_860_VERSION__ /D__EXTENDED_FILE__ upstream\src\config.cpp upstream\src\dllmain.cpp upstream\src\extdx9.cpp upstream\src\extogl.cpp upstream\src\hook.cpp upstream\src\sprites.cpp upstream\src\timer.cpp opengl32.lib d3d9.lib user32.lib gdi32.lib winmm.lib /link /OUT:build\ddraw.dll
+          cl /nologo /LD /EHsc /O2 /MT /std:c++14 /DWIN32 /D_WINDOWS /D__INCLUDE_860_VERSION__ /D__EXTENDED_FILE__ upstream\src\config.cpp upstream\src\dllmain.cpp upstream\src\extdx9.cpp upstream\src\extogl.cpp upstream\src\hook.cpp upstream\src\sprites.cpp upstream\src\timer.cpp opengl32.lib d3d9.lib user32.lib gdi32.lib winmm.lib /link /DEF:ddraw.def /OUT:build\ddraw.dll
           if not exist build\ddraw.dll exit /b 1
+          dumpbin /exports build\ddraw.dll
+          dumpbin /exports build\ddraw.dll | findstr /R /C:" DirectDrawCreate$"
+          if errorlevel 1 exit /b 2
 
       - name: Validar DLL e montar pacote
         shell: pwsh
