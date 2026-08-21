@@ -1,0 +1,31 @@
+NTO SHINOBI - DLL EXTENDED PARA TIBIA 8.60
+
+ARQUIVO PRINCIPAL
+  ddraw.dll
+
+CLIENTE COMPATIVEL
+  Client - LIMPO.exe
+  SHA-256:
+  DA5519D9D179918EE70C083C29515EDFF2DFE5ED2150E70D11A99E140043BE59
+
+INSTALACAO
+1. Faca backup completo da pasta do cliente.
+2. Extraia ddraw.dll, Verificar-Client.ps1 e este arquivo.
+3. Coloque os tres na mesma pasta de:
+   - Client - LIMPO.exe
+   - Tibia.dat
+   - Tibia.spr
+   - Tibia.pic
+4. Clique com o botao direito em Verificar-Client.ps1 e execute com PowerShell.
+5. Se aparecer CLIENTE COMPATIVEL, abra Client - LIMPO.exe.
+
+O QUE ELA FAZ
+- E carregada automaticamente como proxy de DDRAW.dll.
+- Encaminha DirectDrawCreate para a DLL original do Windows.
+- Reconhece o entry point 0x1625EB do cliente Tibia 8.60.
+- Altera a leitura de DAT/SPR extended.
+- Permite mais de 65.535 sprites.
+
+IMPORTANTE
+Esta DLL corrige os arquivos extended. A lista de personagens do servidor
+tambem precisa da correcao em protocollogin.cpp para o cliente classico.

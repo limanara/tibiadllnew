@@ -1,0 +1,108 @@
+name: Build NTO Tibia 8.60 DLL
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+      - tibia-860-extended-dll
+    paths:
+      - ".github/workflows/build-dll.yml"
+      - "tools/**"
+      - "README.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build-win32:
+    name: Build Release Win32
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout do projeto
+        uses: actions/checkout@v4
+
+      - name: Checkout da implementação extended fixada
+        uses: actions/checkout@v4
+        with:
+          repository: SaiyansKing/Tibia-Extended-Client-Library
+          ref: 756726066c2893d8a2eaea40014013b6d9f40a63
+          path: upstream
+
+      - name: Aplicar correção de compatibilidade com MSVC moderno
+        shell: pwsh
+        run: |
+          $path = "upstream/src/dllmain.cpp"
+          $source = Get-Content $path -Raw
+          $source = $source.Replace(
+            "void  __stdcall (*LoadSprite) (int surface, int x, int y, int w, int h, void* data);",
+            "void (__stdcall *LoadSprite) (int surface, int x, int y, int w, int h, void* data);"
+          )
+
+          # O pacote NTO usa SPR com contador uint32, mas DAT 8.60 padrão.
+          # Desativa somente o bloco que converte a leitura do DAT para extended.
+          $pattern = 'if\(extended\)\s*\{\s*HookCall\(\(client_BaseAddr\+0x100967\)'
+          $replacement = 'if(false) { HookCall((client_BaseAddr+0x100967)'
+          $source = [regex]::Replace($source, $pattern, $replacement)
+
+          if ($source -notmatch 'if\(false\) \{ HookCall\(\(client_BaseAddr\+0x100967\)') {
+            throw "Não foi possível aplicar o modo híbrido SPR extended + DAT padrão."
+          }
+
+          Set-Content -Path $path -Value $source -Encoding UTF8
+
+          @"
+          LIBRARY ddraw
+          EXPORTS
+              DirectDrawCreate=_DirectDrawCreate@12
+          "@ | Set-Content -Path "ddraw.def" -Encoding ASCII
+
+      - name: Ativar compilador MSVC 32 bits
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: win32
+
+      - name: Compilar ddraw.dll
+        shell: cmd
+        run: |
+          if not exist build mkdir build
+          cl /nologo /LD /EHsc /O2 /MT /std:c++14 /DWIN32 /D_WINDOWS /D__INCLUDE_860_VERSION__ /D__EXTENDED_FILE__ upstream\src\config.cpp upstream\src\dllmain.cpp upstream\src\extdx9.cpp upstream\src\extogl.cpp upstream\src\hook.cpp upstream\src\sprites.cpp upstream\src\timer.cpp opengl32.lib d3d9.lib user32.lib gdi32.lib winmm.lib /link /DEF:ddraw.def /OUT:build\ddraw.dll
+          if not exist build\ddraw.dll exit /b 1
+          dumpbin /exports build\ddraw.dll
+          dumpbin /exports build\ddraw.dll | findstr /R /C:" DirectDrawCreate$"
+          if errorlevel 1 exit /b 2
+
+      - name: Validar DLL e montar pacote
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dll = Resolve-Path "build/ddraw.dll"
+          $bytes = [System.IO.File]::ReadAllBytes($dll)
+          if ($bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+            throw "ddraw.dll não possui cabeçalho PE válido."
+          }
+
+          $package = "package/NTO-Tibia-860-Extended-DLL"
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          Copy-Item $dll "$package/ddraw.dll"
+          Copy-Item "tools/Verificar-Client.ps1" "$package/Verificar-Client.ps1"
+          Copy-Item "tools/LEIA-ME.txt" "$package/LEIA-ME.txt"
+
+          $hash = (Get-FileHash "$package/ddraw.dll" -Algorithm SHA256).Hash
+          "SHA-256 ddraw.dll: $hash" | Set-Content "$package/SHA256.txt" -Encoding UTF8
+
+          Compress-Archive -Path "$package/*" -DestinationPath "NTO-Tibia-860-Extended-DLL.zip" -Force
+
+      - name: Publicar DLL pronta
+        uses: actions/upload-artifact@v4
+        with:
+          name: NTO-Tibia-860-Extended-DLL
+          path: |
+            NTO-Tibia-860-Extended-DLL.zip
+            package/NTO-Tibia-860-Extended-DLL/ddraw.dll
+          if-no-files-found: error
+          retention-days: 90
